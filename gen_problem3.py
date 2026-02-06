@@ -1,0 +1,499 @@
+import os
+import re
+import time
+import random
+from docx import Document
+from docx.shared import Pt, Inches
+from docx.oxml.ns import qn
+import decimal
+from decimal import Decimal, getcontext
+
+import math
+
+
+def generate_divisible_decimal(decimal_places=2, max_dividend=100, max_divisor=10):
+    """
+    生成可除尽的小数除法题目，确保商为有限小数
+    返回：(被除数, 除数, 结果) 都是 decimal.Decimal 类型
+    """
+    # 生成确保能除尽的分母（仅含2和5的因子）
+    denominator = 1
+    for _ in range(random.randint(1, decimal_places)):
+        if random.random() < 0.5:
+            denominator *= 2
+        else:
+            denominator *= 5
+
+    # 生成随机分子（确保结果不超过 max_dividend）
+    max_numerator = max_dividend * denominator
+    numerator = random.randint(1, max_numerator)
+
+    # 生成随机的"约分因子"，确保结果是一个简化的分数
+    divisor_factor = random.randint(1, max_divisor)
+
+    # 计算被除数、除数和结果
+    scale = 10 ** decimal_places
+    dividend = Decimal(numerator) / scale
+    divisor = Decimal(denominator) / (divisor_factor * scale)
+    result = Decimal(numerator * divisor_factor) / denominator
+
+    # 确保结果不超过指定的小数位数
+    result = result.quantize(Decimal(f'1e-{decimal_places}'))
+
+    return dividend, divisor, result
+
+
+def generate_complex_math_problem(max_result=10000, max_terms=2, difficulty=3, use_decimal=False, decimal_places=2):
+    """生成一个复杂的四则混合运算题目，支持难度分级和小数运算。
+    结果和运算过程中不会出现负数。
+    max_terms: 表达式中数字项的最大数量。
+    difficulty: 难度级别(1-5)。
+    use_decimal: 是否启用小数运算。
+    decimal_places: 小数位数。"""
+
+    # # 导入必要的模块
+    # import math
+    # import re
+
+    # 设置精度上下文
+    getcontext().prec = 20  # 设置足够高的精度
+
+    def generate_divisible_decimal(decimal_places=2, max_dividend=100, max_divisor=10):
+        """
+        生成可除尽的小数除法题目，允许商为任意位数的有限小数
+        返回：(被除数, 除数, 结果) 都是 decimal.Decimal 类型
+        """
+        # 生成随机整数作为基础
+        divisor_int = random.randint(1, max_divisor)
+
+        # 生成确保能除尽的分母（仅含2和5的因子）
+        denominator = 1
+        for _ in range(random.randint(1, decimal_places)):
+            if random.random() < 0.5:
+                denominator *= 2
+            else:
+                denominator *= 5
+
+        # 生成分子
+        numerator_max = max_dividend * denominator
+        numerator = random.randint(1, numerator_max)
+
+        # 计算被除数和除数
+        scale = 10 ** decimal_places
+        dividend = Decimal(numerator) / scale
+        divisor = Decimal(divisor_int) / denominator
+
+        # 计算结果
+        result = dividend / divisor
+
+        # 确保结果不超过指定的小数位数
+        result = result.quantize(Decimal(f'1e-{decimal_places}'))
+
+        return dividend, divisor, result
+
+    # 根据难度调整运算符集
+    if difficulty == 1:  # 仅加减法
+        operators = ['+', '-']
+    elif difficulty == 2:  # 少量乘除法
+        operators = ['+', '-', '*', '/']
+        weights = [3, 3, 2, 2]  # 加减法概率更高
+    else:  # 完整运算符集
+        operators = ['+', '-', '*', '/']
+        weights = [2, 2, 3, 3]  # 默认权重
+
+    def generate_term():
+        """生成一个随机数，根据难度和是否使用小数调整范围。"""
+        if difficulty == 1:
+            max_num = 100
+        elif difficulty == 2:
+            max_num = 500
+        elif difficulty == 3:
+            max_num = 1000
+        elif difficulty == 4:
+            max_num = 5000
+        else:  # 难度5
+            max_num = 10000
+
+        # 生成整数或小数
+        if use_decimal:
+            num = random.randint(1, max_num * (10 ** decimal_places))
+            return Decimal(num) / (10 ** decimal_places)
+        else:
+            return random.randint(1, max_num)
+
+    def get_operator_priority(operator):
+        """返回运算符的优先级。"""
+        if operator in ['+', '-']:
+            return 1
+        elif operator in ['*', '/']:
+            return 2
+        return 0
+
+    def count_terms(expression):
+        """计算表达式中数字项的数量。"""
+        # 通过统计运算符的数量来估算项数
+        return (expression.count('+') + expression.count('-') +
+                expression.count('×') + expression.count('÷') + 1)
+
+    def generate_expression(max_terms):
+        """生成表达式，允许嵌套括号，并确保数字项不超过 max_terms。"""
+        if max_terms <= 1:  # 如果 max_terms <= 1，则生成一个随机数字项
+            return str(generate_term())
+
+        # 根据难度调整运算符权重
+        if difficulty == 1:
+            operator = random.choice(['+', '-'])
+        else:
+            operator = random.choices(operators, weights=weights)[0]
+
+        # 强制分配项数，确保左右两侧的项数总和为 max_terms
+        left_max_terms = random.randint(1, max_terms - 1)
+        right_max_terms = max_terms - left_max_terms
+
+        left = generate_expression(left_max_terms)
+        right = generate_expression(right_max_terms)
+
+        # 处理除法运算
+        if operator == '/':
+            if use_decimal:
+                # 生成可除尽的小数除法
+                dividend, divisor, _ = generate_divisible_decimal(
+                    decimal_places=decimal_places,
+                    max_dividend=100 if difficulty <= 3 else 1000,
+                    max_divisor=10 if difficulty <= 3 else 50
+                )
+                # 确保生成的小数除法被正确使用
+                return f"{dividend}/{divisor}"  # 使用 ASCII 斜杠
+            else:
+                # 整数除法确保整除
+                right_value = int(right) if right.isdigit() else eval(right)
+                if right_value == 0:
+                    right = str(generate_term())
+                else:
+                    left_value = int(left) if left.isdigit() else eval(left)
+                    if left_value % right_value != 0:
+                        left = str(right_value * random.randint(1, 10))
+
+        # 避免减法结果为负数
+        if operator == '-':
+            left_value = eval(left)
+            right_value = eval(right)
+            if left_value < right_value:
+                left, right = right, left
+
+        # 避免过于简单的乘除法运算（根据难度调整）
+        if difficulty >= 2 and operator in ['*', '/']:
+            left_value = eval(left)
+            right_value = eval(right)
+            if (left_value < 10 and right_value < 10) or left_value == 1 or right_value == 1:
+                return generate_expression(max_terms)
+            if operator == '/' and left_value == right_value:  # 避免相同数的除法
+                return generate_expression(max_terms)
+
+        # 判断是否需要括号（根据难度调整括号使用频率）
+        def need_parentheses(sub_expression, current_operator):
+            """判断子表达式是否需要括号。"""
+            if '(' in sub_expression or ')' in sub_expression:
+                return False  # 如果子表达式已经包含括号，则不需要再添加括号
+
+            sub_operator = next((op for op in operators if op in sub_expression), None)
+            if sub_operator is None:
+                return False  # 如果子表达式没有运算符，则不需要括号
+
+            # 难度低的题目减少括号使用
+            if difficulty <= 2:
+                return False
+
+            # 如果子表达式的运算符优先级低于当前运算符，则需要括号
+            return get_operator_priority(sub_operator) < get_operator_priority(current_operator)
+
+        left_parentheses = need_parentheses(left, operator)
+        right_parentheses = need_parentheses(right, operator)
+
+        # # 高难度题目增加括号使用频率
+        # if difficulty >= 4:
+        #     if random.random() < 0.3:  # 30%的概率添加额外括号
+        #         left_parentheses = True
+        #     if random.random() < 0.3:
+        #         right_parentheses = True
+
+        left_expr = f"({left})" if left_parentheses else left
+        right_expr = f"({right})" if right_parentheses else right
+
+        # 检查中间结果是否过大
+        try:
+            current_result = eval(f"{left_expr} {operator} {right_expr}")
+            if current_result > max_result:  # 如果中间结果过大，则重新生成
+                return generate_expression(max_terms)
+        except (ZeroDivisionError, ValueError):
+            return generate_expression(max_terms)
+
+        # 使用 ASCII 运算符进行计算
+        return f"{left_expr}{operator}{right_expr}"
+
+    while True:
+        # 生成一个完整的表达式（使用 ASCII 运算符）
+        problem = generate_expression(max_terms)
+
+        # 替换运算符符号用于显示
+        problem_display = problem.replace('*', '×').replace('/', '÷')
+
+        # 检查项数是否等于 max_terms
+        if count_terms(problem_display) != max_terms:
+            continue  # 如果项数不符合要求，重新生成
+
+        try:
+            # 使用 Decimal 计算以保证精度
+            # 改进的正则表达式：匹配完整的数字（被运算符、括号或空格包围）
+            expr = problem
+            # 正则表达式：匹配被运算符、括号或字符串开头/结尾包围的数字
+            pattern = r'(?<![a-zA-Z0-9_.])(\d+\.\d+|\d+)(?![a-zA-Z0-9_.])'
+
+            # 替换每个匹配到的数字
+            expr = re.sub(pattern, lambda m: f"Decimal('{m.group(1)}')", expr)
+
+            # 安全计算表达式
+            answer = eval(expr, {"__builtins__": None}, {"Decimal": Decimal})
+
+            # 处理小数位数
+            if use_decimal:
+                # 确保结果是 Decimal 类型并限制小数位数
+                answer = Decimal(str(answer)).quantize(Decimal(f'1e-{decimal_places}'))
+                # 确保结果在合理范围内
+                if answer < 0 or answer > max_result:
+                    continue
+                return problem_display, answer
+            else:
+                # 确保结果为整数
+                if answer % 1 != 0:
+                    continue
+                if answer < 0 or answer > max_result:
+                    continue
+                return problem_display, int(answer)
+        except (ZeroDivisionError, ValueError, decimal.InvalidOperation):
+            continue  # 如果不符合要求，重新生成
+
+
+def generate_complex_problems(count=10, terms=3, difficulty=3, use_decimal=False, decimal_places=2):
+    """生成指定数量的复杂四则运算题目，支持难度分级和小数运算。"""
+    problems = []
+    for _ in range(count):
+        problem, answer = generate_complex_math_problem(
+            max_terms=terms,
+            max_result=100000 if difficulty < 5 else 1000000,  # 难度5增加最大结果
+            difficulty=difficulty,
+            use_decimal=use_decimal,
+            decimal_places=decimal_places
+        )
+        problems.append((problem, answer))
+    return problems
+
+
+def print_problems(problems):
+    """输出题目，表格格式，方便粘贴到 Word 中自动对齐。
+    - 2项题目：每行输出4个式子，后面加等号，用制表符分隔。
+    - 大于2项题目：每行输出3个式子，用制表符分隔。"""
+    print("\n\n[题目]")
+
+    # 将题目按项数分组
+    problems_by_terms = {}
+    for problem, answer in problems:
+        terms = problem.count('+') + problem.count('-') + problem.count('×') + problem.count('÷') + 1
+        if terms not in problems_by_terms:
+            problems_by_terms[terms] = []
+        problems_by_terms[terms].append((problem, answer))
+
+    # 输出分组后的题目
+    for terms, term_problems in problems_by_terms.items():
+        print(f"\n【{terms}项题目】")
+
+        if terms == 2:
+            columns = 4  # 2项题目每行输出4个式子
+        else:
+            columns = 3  # 大于2项题目每行输出3个式子
+
+        # 计算每行的题目数量
+        num_problems = len(term_problems)
+        problems_per_line = columns
+
+        # 分栏输出
+        for i in range(0, num_problems, problems_per_line):
+            line_problems = term_problems[i:i + problems_per_line]
+            line_output = []
+            for j, (problem, answer) in enumerate(line_problems):
+                if terms == 2:
+                    output = f"{problem} ="  # 2项题目加等号
+                else:
+                    output = f"{problem}"  # 大于2项题目不加等号
+                line_output.append(output)
+            print("\t".join(line_output))  # 用制表符分隔
+
+
+def save_to_word(problems, filename='math_problems.docx'):
+    """将题目保存为Word文档，按项数分组并分页排版"""
+    max_attempts = 3  # 最大尝试次数
+    attempt = 1
+
+    while attempt <= max_attempts:
+        try:
+            doc = Document()
+
+            # 设置窄页边距
+            for section in doc.sections:
+                section.top_margin = Inches(0.5)
+                section.bottom_margin = Inches(0.5)
+                section.left_margin = Inches(0.5)
+                section.right_margin = Inches(0.5)
+
+            # 设置字体
+            style = doc.styles['Normal']
+            font = style.font
+            font.name = 'Lucida Console'  # 西文等宽字体
+
+            # 兼容不同版本的字体设置方式
+            try:
+                style._element.rPr.rFonts.set(qn('w:eastAsia'), '宋体')
+            except AttributeError:
+                font._element.rFonts.set(qn('w:eastAsia'), '宋体')
+
+            font.size = Pt(12)
+
+            # 按项数分组（3项和4项使用相同排版）
+            term_groups = {}
+            for problem, answer in problems:
+                terms = problem.count('+') + problem.count('-') + problem.count('×') + problem.count('÷') + 1
+                group_key = terms if terms <= 2 else "3+"  # 3项和4项合并分组
+                if group_key not in term_groups:
+                    term_groups[group_key] = []
+                term_groups[group_key].append((problem, answer))
+
+            # 处理2项题目（每页80道，20行×4列）
+            if 2 in term_groups:
+                items = term_groups[2]
+                rows_per_page = 20
+                cols = 4
+                total_pages = (len(items) + rows_per_page * cols - 1) // (rows_per_page * cols)
+
+                for page in range(total_pages):
+                    table = doc.add_table(rows=rows_per_page, cols=cols)
+                    table.autofit = False
+                    table.allow_autofit = False  # 禁止自动调整
+
+                    # 设置固定列宽（总宽度7.5英寸，4列每列1.875英寸）
+                    for row in table.rows:
+                        row.height = Inches(0.5)
+                        for cell in row.cells:
+                            cell.width = Inches(1.875)
+                            # 清除段落间距
+                            cell.paragraphs[0].paragraph_format.space_after = Pt(0)
+                            cell.paragraphs[0].paragraph_format.space_before = Pt(0)
+
+                    # 填充题目
+                    start_idx = page * rows_per_page * cols
+                    end_idx = min(start_idx + rows_per_page * cols, len(items))
+                    for i in range(start_idx, end_idx):
+                        row = (i - start_idx) // cols
+                        col = (i - start_idx) % cols
+                        table.cell(row, col).text = items[i][0] + " ="
+
+            # 处理3项及以上题目（每页24道，8行×3列）
+            if "3+" in term_groups:
+                items = term_groups["3+"]
+                rows_per_page = 10  # 减少行数给长表达式留空间
+                cols = 3
+                total_pages = (len(items) + rows_per_page * cols - 1) // (rows_per_page * cols)
+
+                for page in range(total_pages):
+                    table = doc.add_table(rows=rows_per_page, cols=cols)
+                    table.autofit = False
+                    table.allow_autofit = False
+
+                    # 设置更宽的列宽（总宽度7.5英寸，3列每列2.5英寸）
+                    for row in table.rows:
+                        # row.height = Inches(0.98)  # 增加行高
+                        row.height = Inches(1)  # 增加行高
+                        for cell in row.cells:
+                            cell.width = Inches(2.6)
+                            cell.paragraphs[0].paragraph_format.space_after = Pt(0)
+                            cell.paragraphs[0].paragraph_format.space_before = Pt(0)
+
+                    # 填充题目
+                    start_idx = page * rows_per_page * cols
+                    end_idx = min(start_idx + rows_per_page * cols, len(items))
+                    for i in range(start_idx, end_idx):
+                        row = (i - start_idx) // cols
+                        col = (i - start_idx) % cols
+                        table.cell(row, col).text = items[i][0]
+
+                    # 添加分页符（最后一页除外）
+                    # if page < total_pages - 1:
+                    #     doc.add_page_break()
+
+            # 保存文档
+            doc.save(filename)
+            print(f"已成功保存文档：{filename}")
+            return True
+
+        except Exception as e:
+            print(f"\n保存文件失败 (尝试 {attempt}/{max_attempts}): {str(e)}")
+
+            # 检查文件是否被占用
+            if os.path.exists(filename):
+                try:
+                    # 尝试重命名文件测试是否被占用
+                    temp_name = f"{filename}.temp"
+                    os.rename(filename, temp_name)
+                    os.rename(temp_name, filename)
+                except OSError:
+                    print("提示：文件可能已被打开，请关闭后再试。")
+
+            # 询问用户是否重试
+            choice = input("\n按 Y 重试，按 N 取消: ").strip().lower()
+            if choice != 'y':
+                print("操作已取消。")
+                return False
+
+            attempt += 1
+            print("正在重试...")
+            time.sleep(1)  # 等待1秒再重试
+
+    print(f"\n已达到最大尝试次数 ({max_attempts})，保存文件失败。")
+    return False
+
+
+def main():
+    print("数学题目生成器")
+    print("难度分级：")
+    print("1-简单（加减法，小数字）")
+    print("2-中等（包含少量乘除法）")
+    print("3-较难（完整四则运算，有括号）")
+    print("4-困难（更大数字，更多括号）")
+    print("5-极难（复杂嵌套，大数运算）")
+
+    difficulty = int(input(f"请选择难度级别(1-5): "))
+    terms = int(input(f"请输入题目的项数: "))
+    count = int(input(f"请输入题目的数量: "))
+
+    use_decimal = input("是否使用小数运算？(y/n): ").lower().startswith('y')
+    decimal_places = 2
+    if use_decimal:
+        decimal_places = int(input("请输入小数位数(默认2): ") or "2")
+
+    all_problems = generate_complex_problems(
+        terms=terms,
+        count=count,
+        difficulty=difficulty,
+        use_decimal=use_decimal,
+        decimal_places=decimal_places
+    )
+
+    # 输出题目和答案
+    print_problems(all_problems)
+
+    # 保存为Word文档
+    save_to_word(all_problems, filename='math_problems.docx')
+    print("\n已生成可打印的Word文档：math_problems.docx")
+
+
+if __name__ == "__main__":
+    main()
